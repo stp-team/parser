@@ -19,6 +19,7 @@ from src.services.parser_events import (
 )
 from src.services.scheduler import Scheduler
 from src.tasks.employees import fill_employees
+from src.tasks.lunch import run_lunch_worker
 from src.tasks.premium import (
     fill_heads_premium,
     fill_specialists_premium,
@@ -217,6 +218,7 @@ async def main():
     )
 
     parser_started = False
+    lunch_task = None
 
     if dashboard:
         logger.info(
@@ -258,6 +260,11 @@ async def main():
                 "OKC. Выгрузка отчётов продолжит работу."
             )
 
+        lunch_task = asyncio.create_task(
+            run_lunch_worker(),
+            name="lunch-worker",
+        )
+
         # Основная работа парсера не зависит
         # от состояния WebSocket-мониторинга.
         await run_dynamic_reports_loop(okc_client)
@@ -278,6 +285,14 @@ async def main():
         raise
 
     finally:
+        if lunch_task is not None:
+            lunch_task.cancel()
+
+            await asyncio.gather(
+                lunch_task,
+                return_exceptions=True,
+            )
+
         if dashboard:
             try:
                 dashboard.stop()
